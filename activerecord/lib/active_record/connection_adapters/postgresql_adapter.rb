@@ -62,6 +62,10 @@ module ActiveRecord
         def new_client(conn_params)
           PG.connect(**conn_params)
         rescue ::PG::Error => error
+          # Set when libpq reports the failed connection attempts.
+          attempts = error.attempts if error.respond_to?(:attempts)
+          raise connection_error_from_attempts(error, attempts, conn_params) if attempts
+
           if conn_params && conn_params[:dbname] == "postgres"
             raise ActiveRecord::ConnectionNotEstablished, error.message
           elsif conn_params && conn_params[:dbname] && error.message.include?(conn_params[:dbname])
@@ -102,6 +106,29 @@ module ActiveRecord
           end
           find_cmd_and_exec(ActiveRecord.database_cli[:postgresql], config.database)
         end
+
+        private
+          # Classifies by the SQLSTATE of the last attempt. Without one, the
+          # failure happened before the server answered, so the message does
+          # not tell whether the database exists.
+          def connection_error_from_attempts(error, attempts, conn_params)
+            conn_params ||= {}
+
+            case attempts.last&.fetch(:sqlstate)
+            when "3D000" # invalid_catalog_name
+              ActiveRecord::NoDatabaseError.db_error(conn_params[:dbname])
+            when "28P01" # invalid_password
+              ActiveRecord::DatabaseConnectionError.username_error(conn_params[:user])
+            when "28000" # invalid_authorization_specification, e.g. rejected by pg_hba.conf
+              ActiveRecord::DatabaseConnectionError.new(error.message)
+            else
+              if conn_params[:host] && error.message.include?(conn_params[:host])
+                ActiveRecord::DatabaseConnectionError.hostname_error(conn_params[:host])
+              else
+                ActiveRecord::ConnectionNotEstablished.new(error.message)
+              end
+            end
+          end
       end
 
       ##

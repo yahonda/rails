@@ -86,6 +86,56 @@ module ActiveRecord
         end
       end
 
+      def test_bad_connection_with_sqlstate_for_missing_database
+        error = connection_bad_with_sqlstate('FATAL:  データベース"should_not_exist_db"は存在しません', "3D000")
+        PG.stub(:connect, proc { |**| raise error }) do
+          assert_raises ActiveRecord::NoDatabaseError do
+            connect_with(database: "should_not_exist_db")
+          end
+        end
+      end
+
+      def test_bad_connection_with_sqlstate_for_invalid_password_when_database_and_user_have_the_same_name
+        error = connection_bad_with_sqlstate('FATAL:  password authentication failed for user "rails"', "28P01")
+        PG.stub(:connect, proc { |**| raise error }) do
+          assert_raises ActiveRecord::DatabaseConnectionError do
+            connect_with(database: "rails", username: "rails")
+          end
+        end
+      end
+
+      def test_bad_connection_with_sqlstate_for_rejected_authorization_keeps_the_server_message
+        message = 'FATAL:  pg_hba.conf rejects connection for host "127.0.0.1", user "rails", database "rails", SSL encryption'
+        error = connection_bad_with_sqlstate(message, "28000")
+        PG.stub(:connect, proc { |**| raise error }) do
+          raised = assert_raises ActiveRecord::DatabaseConnectionError do
+            connect_with(database: "rails", username: "rails")
+          end
+          assert_equal message, raised.message
+        end
+      end
+
+      def test_bad_connection_with_sqlstate_to_postgres_database_for_invalid_password
+        error = connection_bad_with_sqlstate('FATAL:  password authentication failed for user "rails"', "28P01")
+        PG.stub(:connect, proc { |**| raise error }) do
+          assert_raises ActiveRecord::DatabaseConnectionError do
+            connect_with(database: "postgres", username: "rails")
+          end
+        end
+      end
+
+      def test_bad_connection_with_attempts_without_sqlstate_does_not_guess_from_the_database_name
+        message = 'connection to server on socket "/var/run/postgresql/.s.PGSQL.5432" failed: No such file or directory'
+        error = connection_bad_with_sqlstate(message, nil)
+        PG.stub(:connect, proc { |**| raise error }) do
+          raised = assert_raises ActiveRecord::ConnectionNotEstablished do
+            connect_with(database: "postgresql", host: nil)
+          end
+          assert_not_kind_of ActiveRecord::NoDatabaseError, raised
+          assert_equal message, raised.message
+        end
+      end
+
       def test_bad_connection_to_postgres_database
         connect_raises_error = proc { |**_conn_params| raise(PG::ConnectionBad, 'FATAL:  database "postgres" does not exist') }
         PG.stub(:connect, connect_raises_error) do
@@ -1740,6 +1790,18 @@ module ActiveRecord
       end
 
       private
+        def connection_bad_with_sqlstate(message, sqlstate)
+          error = PG::ConnectionBad.new(message)
+          error.define_singleton_method(:attempts) { [{ sqlstate: sqlstate, message: message }] }
+          error
+        end
+
+        def connect_with(**config)
+          db_config = ActiveRecord::Base.configurations.configs_for(env_name: "arunit", name: "primary")
+          connection = ActiveRecord::ConnectionAdapters::PostgreSQLAdapter.new(db_config.configuration_hash.merge(config))
+          connection.exec_query("SELECT 1")
+        end
+
         def with_postgresql_apdater_decode_dates
           PostgreSQLAdapter.decode_dates = true
           yield
