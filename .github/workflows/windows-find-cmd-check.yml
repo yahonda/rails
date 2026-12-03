@@ -1,0 +1,34 @@
+name: Windows find_cmd check
+
+on:
+  push:
+    branches: [windows-find-cmd-check]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: find_cmd on Windows (${{ matrix.shell }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [pwsh, cmd]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out abstract_tasks.rb from rails/rails#58954
+        uses: actions/checkout@v4
+        with:
+          repository: rails/rails
+          ref: refs/pull/58954/head
+          path: rails
+          sparse-checkout: activerecord/lib/active_record/tasks/abstract_tasks.rb
+          sparse-checkout-cone-mode: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+      - run: ruby check.rb
