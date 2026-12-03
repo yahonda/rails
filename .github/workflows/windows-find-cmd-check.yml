@@ -8,27 +8,27 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    name: find_cmd on Windows (${{ matrix.shell }})
+  default-installs:
+    name: sh on the PATH after default installs
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shell: [pwsh, cmd]
-    defaults:
-      run:
-        shell: ${{ matrix.shell }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Check out abstract_tasks.rb from rails/rails#58954
-        uses: actions/checkout@v4
-        with:
-          repository: rails/rails
-          ref: refs/pull/58954/head
-          path: rails
-          sparse-checkout: activerecord/lib/active_record/tasks/abstract_tasks.rb
-          sparse-checkout-cone-mode: false
-      - uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: "3.4"
-      - run: ruby check.rb
+      - name: Download the installers
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory installers | Out-Null
+          gh release download --repo git-for-windows/git --pattern "Git-*-64-bit.exe" --dir installers
+          $ruby = gh api "repos/oneclick/rubyinstaller2/releases?per_page=30" --jq '[.[] | .assets[] | select(.name | test("^rubyinstaller-devkit-3\\.4\\.[0-9]+-[0-9]+-x64\\.exe$")) | .browser_download_url] | .[0]'
+          curl.exe -fsSL -o installers/rubyinstaller-devkit.exe $ruby
+          Get-ChildItem installers | Format-Table Name, Length
+          Move-Item (Get-ChildItem installers/Git-*-64-bit.exe).FullName installers/git.exe
+      - name: Measure in a clean Windows Server Core container
+        shell: pwsh
+        run: |
+          $build = [Environment]::OSVersion.Version.Build
+          $tag = if ($build -ge 26100) { "ltsc2025" } else { "ltsc2022" }
+          Write-Host "host build $build, using servercore:$tag"
+          docker run --rm -v "${PWD}:C:\work" "mcr.microsoft.com/windows/servercore:$tag" powershell -NoProfile -ExecutionPolicy Bypass -File C:\work\measure.ps1
