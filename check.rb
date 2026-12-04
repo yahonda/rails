@@ -60,10 +60,13 @@ puts "  File.expand_path(\"/bin/sh\"): #{bin_sh}"
 windows = RbConfig::CONFIG["host_os"].match?(/mswin|mingw|cygwin/)
 locate = windows ? "where.exe" : "which"
 section "What is on the PATH before anything is changed"
-%w[sh bash mariadb-dump mysqldump mariadb mysql].each do |command|
+%w[sh bash ridk mariadb-dump mysqldump mariadb mysql].each do |command|
   found = `#{locate} #{command} 2>#{File::NULL}`.lines.map(&:strip)
   puts format("  %-13s %s", command, found.empty? ? "(not found)" : found.join(" | "))
 end
+
+section "PATH entries that mention msys, git or ruby"
+ENV["PATH"].to_s.split(File::PATH_SEPARATOR).grep(/msys|git|ruby/i).each { |dir| puts "  #{dir}" }
 
 report "1. PATH as the runner provides it"
 
