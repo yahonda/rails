@@ -63,9 +63,7 @@ module ActiveRecord
         end
 
         def find_cmd(*commands)
-          commands.find do |command|
-            system("/bin/sh", "-c", "command -v #{command}", out: File::NULL, err: File::NULL)
-          end || commands.last
+          commands.find { |command| ConnectionAdapters::AbstractAdapter.find_cmd(command) } || commands.last
         end
 
         def run_cmd(cmd, *args, **opts)
