@@ -248,11 +248,11 @@ module ActiveRecord
 
         attr_reader :exclusion_constraints, :unique_constraints, :unlogged
 
-        def initialize(*, unlogged: nil, **)
+        def initialize(*, unlogged: false, **)
           super
           @exclusion_constraints = []
           @unique_constraints = []
-          @unlogged = unlogged.nil? ? ActiveRecord::ConnectionAdapters::PostgreSQLAdapter.create_unlogged_tables : unlogged
+          @unlogged = unlogged
         end
 
         def exclusion_constraint(expression, **options)

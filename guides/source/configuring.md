@@ -1896,8 +1896,7 @@ end
 ```
 
 Individual tables can be created as unlogged regardless of this setting by
-passing `unlogged: true` to `create_table`, or as regular tables by passing
-`unlogged: false`.
+passing `unlogged: true` to `create_table`.
 
 #### `ActiveRecord::ConnectionAdapters::PostgreSQLAdapter.datetime_type`
 

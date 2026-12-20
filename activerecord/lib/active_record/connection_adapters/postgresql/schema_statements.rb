@@ -1110,10 +1110,10 @@ module ActiveRecord
 
             options[:comment] = first["comment"] if first["comment"]
 
-            # Only dump persistence that differs from what create_table would
-            # produce by default, so create_unlogged_tables doesn't flag every table.
-            if first["unlogged"] != PostgreSQLAdapter.create_unlogged_tables
-              options[:unlogged] = first["unlogged"]
+            # PostgreSQL can't distinguish explicitly unlogged tables from those
+            # created by the create_unlogged_tables setting.
+            if first["unlogged"] && !PostgreSQLAdapter.create_unlogged_tables
+              options[:unlogged] = true
             end
 
             parents = rows.filter_map { |row| row["parent"] }

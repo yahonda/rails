@@ -57,18 +57,23 @@ class UnloggedTablesTest < ActiveRecord::PostgreSQLTestCase
     assert_equal UNLOGGED, @connection.execute(LOGGED_QUERY).first[LOGGED_FIELD]
   end
 
-  def test_unlogged_option_false_overrides_unlogged_setting
+  def test_unlogged_option_false_does_not_override_unlogged_setting
     ActiveRecord::ConnectionAdapters::PostgreSQLAdapter.with(create_unlogged_tables: true) do
       @connection.create_table(TABLE_NAME, unlogged: false) do |t|
       end
     end
-    assert_equal LOGGED, @connection.execute(LOGGED_QUERY).first[LOGGED_FIELD]
+    assert_equal UNLOGGED, @connection.execute(LOGGED_QUERY).first[LOGGED_FIELD]
   end
 
-  def test_temporary_takes_precedence_over_unlogged_option
-    @connection.create_table(TABLE_NAME, temporary: true, unlogged: true) do |t|
+  def test_temporary_and_unlogged_options_are_rejected_by_postgresql
+    error = assert_raises(ActiveRecord::StatementInvalid) do
+      @connection.transaction(requires_new: true) do
+        @connection.create_table(TABLE_NAME, temporary: true, unlogged: true) do |t|
+        end
+      end
     end
-    assert_equal TEMPORARY, @connection.execute(LOGGED_QUERY).first[LOGGED_FIELD]
+    assert_kind_of PG::SyntaxError, error.cause
+    assert_includes error.sql, "CREATE TEMPORARY UNLOGGED TABLE"
   end
 
   def test_unlogged_option_with_as
@@ -100,26 +105,12 @@ class UnloggedTablesTest < ActiveRecord::PostgreSQLTestCase
     assert_equal UNLOGGED, @connection.execute(LOGGED_QUERY).first[LOGGED_FIELD]
   end
 
-  def test_logged_table_dumped_as_logged_when_unlogged_setting_enabled
-    ActiveRecord::ConnectionAdapters::PostgreSQLAdapter.with(create_unlogged_tables: true) do
-      @connection.create_table(TABLE_NAME, unlogged: false) do |t|
-      end
-      assert_match(/create_table "#{TABLE_NAME}", unlogged: false, force: :cascade/, dump_table_schema(TABLE_NAME))
+  def test_logged_table_not_dumped_as_logged_when_unlogged_setting_enabled
+    @connection.create_table(TABLE_NAME) do |t|
     end
-  end
-
-  def test_logged_table_round_trips_through_schema_dump_when_unlogged_setting_enabled
     ActiveRecord::ConnectionAdapters::PostgreSQLAdapter.with(create_unlogged_tables: true) do
-      @connection.create_table(TABLE_NAME, unlogged: false) do |t|
-        t.string :name
-      end
-      schema = dump_table_schema(TABLE_NAME)
-      @connection.drop_table TABLE_NAME
-
-      ActiveRecord::Migration.suppress_messages { eval(schema) }
+      assert_no_match(/unlogged/i, dump_table_schema(TABLE_NAME))
     end
-
-    assert_equal LOGGED, @connection.execute(LOGGED_QUERY).first[LOGGED_FIELD]
   end
 
   def test_not_changed_in_change_table
@@ -135,6 +126,8 @@ class UnloggedTablesTest < ActiveRecord::PostgreSQLTestCase
   end
 
   def test_gracefully_handles_temporary_tables
+    ActiveRecord::ConnectionAdapters::PostgreSQLAdapter.create_unlogged_tables = true
+
     @connection.create_table(TABLE_NAME, temporary: true) do |t|
     end
 

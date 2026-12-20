@@ -232,10 +232,7 @@ module ActiveRecord
       #   (PostgreSQL only) Set to true to create an +UNLOGGED+ table, which is
       #   not written to the write-ahead log. This makes writes considerably
       #   faster, but the table is truncated after a crash or unclean shutdown
-      #   and is not replicated to standby servers. Set to false to create a
-      #   regular table even when
-      #   ActiveRecord::ConnectionAdapters::PostgreSQLAdapter.create_unlogged_tables
-      #   is enabled. Defaults to the value of that setting.
+      #   and is not replicated to standby servers. Defaults to false.
       #
       # ====== Add a backend specific option to the generated SQL (MySQL)
       #

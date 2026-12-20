@@ -10,10 +10,8 @@
     end
     ```
 
-    Passing `unlogged: false` creates a regular table even when
-    `create_unlogged_tables` is enabled. Tables whose persistence differs from
-    `create_unlogged_tables` are dumped to `schema.rb` with `unlogged: true` or
-    `unlogged: false`.
+    Unlogged tables are dumped to `schema.rb` with `unlogged: true`, unless
+    `create_unlogged_tables` is enabled.
 
     *Bart de Water*
 
