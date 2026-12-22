@@ -17,7 +17,7 @@ module ActiveRecord
           assert_valid_deferrable(options[:deferrable])
 
           alter_table(from_table) do |definition|
-            to_table = strip_table_name_prefix_and_suffix(to_table)
+            to_table = strip_table_name_prefix_and_suffix(to_table) unless options[:_actual_table_name]
             definition.foreign_key(to_table, **options)
           end
         end

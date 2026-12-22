@@ -215,7 +215,7 @@ module ActiveRecord
           pk = @primary_keys[table]
           pk = pk.first unless pk.size > 1
 
-          tbl.print "  create_table #{relation_name(remove_prefix_and_suffix(table)).inspect}"
+          tbl.print "  create_table #{relation_name(table).inspect}"
 
           case pk
           when String
@@ -282,7 +282,7 @@ module ActiveRecord
       def indexes(table, stream)
         if (indexes = @connection.indexes(table)).any?
           add_index_statements = indexes.map do |index|
-            table_name = remove_prefix_and_suffix(index.table)
+            table_name = index.table
             "  add_index #{([relation_name(table_name).inspect] + index_parts(index)).join(', ')}"
           end
 
@@ -349,7 +349,7 @@ module ActiveRecord
 
           unless check_invalid.empty?
             remaining = StringIO.new
-            table_name = remove_prefix_and_suffix(table).inspect
+            table_name = table.inspect
 
             add_check_constraint_statements = check_invalid.map do |check|
               "  add_check_constraint #{([table_name] + check_parts(check)).join(', ')}"
@@ -373,8 +373,8 @@ module ActiveRecord
         if (foreign_keys = @foreign_keys[table]).any?
           add_foreign_key_statements = foreign_keys.map do |foreign_key|
             parts = [
-              relation_name(remove_prefix_and_suffix(foreign_key.from_table)).inspect,
-              relation_name(remove_prefix_and_suffix(foreign_key.to_table)).inspect,
+              relation_name(foreign_key.from_table).inspect,
+              relation_name(foreign_key.to_table).inspect,
             ]
 
             if foreign_key.column != @connection.foreign_key_column_for(foreign_key.to_table, "id")
@@ -419,16 +419,6 @@ module ActiveRecord
 
       def relation_name(name)
         name
-      end
-
-      def remove_prefix_and_suffix(table)
-        # This method appears at the top when profiling active_record test cases run.
-        # Avoid costly calculation when there are no prefix and suffix.
-        return table if @options[:table_name_prefix].blank? && @options[:table_name_suffix].blank?
-
-        prefix = Regexp.escape(@options[:table_name_prefix].to_s)
-        suffix = Regexp.escape(@options[:table_name_suffix].to_s)
-        table.sub(/\A#{prefix}(.+)#{suffix}\z/, "\\1")
       end
 
       def add_prefix_and_suffix(table)

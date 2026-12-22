@@ -685,9 +685,12 @@ module ActiveRecord
       end
 
       def new_foreign_key_definition(to_table, options) # :nodoc:
-        prefix = ActiveRecord::Base.table_name_prefix
-        suffix = ActiveRecord::Base.table_name_suffix
-        to_table = "#{prefix}#{to_table}#{suffix}"
+        options = options.dup
+        unless options.delete(:_actual_table_name)
+          prefix = ActiveRecord::Base.table_name_prefix
+          suffix = ActiveRecord::Base.table_name_suffix
+          to_table = "#{prefix}#{to_table}#{suffix}"
+        end
         options = @conn.foreign_key_options(name, to_table, options)
         ForeignKeyDefinition.new(name, to_table, options)
       end

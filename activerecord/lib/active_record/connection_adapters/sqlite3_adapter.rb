@@ -722,8 +722,7 @@ module ActiveRecord
 
           caller = lambda do |definition|
             foreign_keys.each do |fk|
-              to_table = strip_table_name_prefix_and_suffix(fk.to_table)
-              definition.foreign_key(to_table, **fk.options)
+              definition.foreign_key(fk.to_table, **fk.options, _actual_table_name: true)
             end
 
             check_constraints.each do |chk|

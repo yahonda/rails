@@ -8,6 +8,7 @@ class SchemaDumperTest < ActiveRecord::TestCase
   self.use_transactional_tests = false
 
   skip_under_ractor_proxy :test_schema_dump_with_table_name_prefix_and_suffix,
+    :test_schema_load_restores_prefixed_and_unprefixed_tables,
     :test_schema_dump_with_table_name_prefix_and_suffix_regexp_escape,
     :test_schema_dump_with_table_name_prefix_and_schema_ignored_tables,
     :test_schema_dump_with_a_single_regexp_in_schema_ignored_tables,
@@ -620,23 +621,48 @@ class SchemaDumperTest < ActiveRecord::TestCase
 
     output = dump_table_schema("foo_cat_owners_bar", "foo_cats_bar")
 
-    assert_match %r{create_table "cat_owners"}, output
-    assert_match %r{create_table "cats"}, output
+    assert_match %r{create_table "foo_cat_owners_bar"}, output
+    assert_match %r{create_table "foo_cats_bar"}, output
     assert_match %r{t\.index \["name"\], name: "index_foo_cats_bar_on_name"}, output
-    assert_no_match %r{create_table "foo_.+_bar"}, output
-    assert_no_match %r{add_index "foo_.+_bar"}, output
+    assert_no_match %r{create_table "cat_owners"}, output
+    assert_no_match %r{create_table "cats"}, output
     assert_no_match %r{create_table "schema_migrations"}, output
     assert_no_match %r{create_table "ar_internal_metadata"}, output
 
     if ActiveRecord::Base.lease_connection.supports_foreign_keys?
-      assert_match %r{add_foreign_key "cats", "cat_owners", column: "owner_id"}, output
-      assert_no_match %r{add_foreign_key "foo_.+_bar"}, output
-      assert_no_match %r{add_foreign_key "[^"]+", "foo_.+_bar"}, output
+      assert_match %r{add_foreign_key "foo_cats_bar", "foo_cat_owners_bar", column: "owner_id"}, output
     end
   ensure
     migration.migrate(:down)
 
     ActiveRecord::Base.table_name_suffix = ActiveRecord::Base.table_name_prefix = ""
+    $stdout = original
+    ActiveRecord::Base.establish_connection(:arunit)
+  end
+
+  def test_schema_load_restores_prefixed_and_unprefixed_tables
+    original, $stdout = $stdout, StringIO.new
+    ActiveRecord::Base.establish_connection(:arunit2) unless in_memory_db?
+    connection = ActiveRecord::Base.lease_connection
+    connection.create_table("dump_owners", force: true) { |t| t.string :unprefixed }
+    connection.create_table("foo_dump_owners", force: true) { |t| t.string :prefixed }
+    connection.create_table("foo_dump_cats", force: true) { |t| t.references :owner, foreign_key: { to_table: "dump_owners" } }
+    ActiveRecord::Base.table_name_prefix = "foo_"
+
+    output = dump_table_schema("dump_owners", "foo_dump_owners", "foo_dump_cats")
+    %w[foo_dump_cats foo_dump_owners dump_owners].each { |table| connection.drop_table(table) }
+    eval(output)
+
+    assert_equal %w[id unprefixed], connection.columns("dump_owners").map(&:name)
+    assert_equal %w[id prefixed], connection.columns("foo_dump_owners").map(&:name)
+    if connection.supports_foreign_keys?
+      assert_equal ["dump_owners"], connection.foreign_keys("foo_dump_cats").map(&:to_table)
+    end
+  ensure
+    %w[foo_dump_cats foo_dump_owners dump_owners foo_schema_migrations foo_ar_internal_metadata].each do |table|
+      connection.drop_table(table, if_exists: true)
+    end
+    ActiveRecord::Base.table_name_prefix = ""
     $stdout = original
     ActiveRecord::Base.establish_connection(:arunit)
   end
@@ -652,18 +678,16 @@ class SchemaDumperTest < ActiveRecord::TestCase
 
     output = dump_table_schema("foo$cat_owners$bar", "foo$cats$bar")
 
-    assert_match %r{create_table "cat_owners"}, output
-    assert_match %r{create_table "cats"}, output
+    assert_match %r{create_table "foo\$cat_owners\$bar"}, output
+    assert_match %r{create_table "foo\$cats\$bar"}, output
     assert_match %r{t\.index \["name"\], name: "index_foo\$cats\$bar_on_name"}, output
-    assert_no_match %r{create_table "foo\$.+\$bar"}, output
-    assert_no_match %r{add_index "foo\$.+\$bar"}, output
+    assert_no_match %r{create_table "cat_owners"}, output
+    assert_no_match %r{create_table "cats"}, output
     assert_no_match %r{create_table "schema_migrations"}, output
     assert_no_match %r{create_table "ar_internal_metadata"}, output
 
     if ActiveRecord::Base.lease_connection.supports_foreign_keys?
-      assert_match %r{add_foreign_key "cats", "cat_owners", column: "owner_id"}, output
-      assert_no_match %r{add_foreign_key "foo\$.+\$bar"}, output
-      assert_no_match %r{add_foreign_key "[^"]+", "foo\$.+\$bar"}, output
+      assert_match %r{add_foreign_key "foo\$cats\$bar", "foo\$cat_owners\$bar", column: "owner_id"}, output
     end
   ensure
     migration.migrate(:down)
@@ -1044,8 +1068,8 @@ class SchemaDumperTest < ActiveRecord::TestCase
       stream = StringIO.new
       output = ActiveRecord::SchemaDumper.dump(ActiveRecord::Base.connection_pool, stream).string
 
-      assert_match %r{create_table "omg_cats"}, output
-      assert_no_match %r{create_table "cats"}, output
+      assert_match %r{create_table "omg_omg_cats"}, output
+      assert_no_match %r{create_table "omg_cats"}, output
     ensure
       migration&.migrate(:down)
       ActiveRecord::Base.table_name_prefix = original_table_name_prefix
