@@ -1,3 +1,23 @@
+*   Use `bigint` for generated references when `primary_key_type` is `bigserial`.
+
+    The generators used `bigserial` for references too. On PostgreSQL, such a
+    column has its own sequence, so a row inserted without `author_id` got a
+    generated value.
+
+    ```ruby
+    # bin/rails generate model Book author:belongs_to --primary-key-type=bigserial
+
+    # Before
+    t.belongs_to :author, null: false, foreign_key: true, type: :bigserial
+
+    # After
+    t.belongs_to :author, null: false, foreign_key: true, type: :bigint
+    ```
+
+    Newly installed Active Storage and Action Text migrations use `bigint` too.
+
+    *Yasuo Honda*
+
 *   Avoid a redundant join when loading a `has_many :through` association
     whose through association's scope joins the source association.
 
